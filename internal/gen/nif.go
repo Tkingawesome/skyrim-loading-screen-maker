@@ -6,16 +6,24 @@ import (
 	"math"
 )
 
-// Loading screen camera, from the default Skyrim.ini [Interface] settings
-// (fUIMistMenu_CameraX_G/Y_G/Z_G, fUIMistMenu_CameraLookAtX_G/Y_G/Z_G and
-// fUIMistMenu_CameraFOV_G). The picture is placed on the plane through the
-// look-at point that faces the camera, so the LSCR record can use neutral
-// values (scale 1, no rotation, no offset).
+// Where the loading screen shows the picture. The default Skyrim.ini
+// [Interface] settings put the loading screen camera's look-at point at
+// X = -50 (fUIMistMenu_CameraLookAtX_G). The scene is mirrored on screen, so
+// in mesh space the centre of the screen is at X = +50, screen-right is +X and
+// screen-up is +Z. The picture lies in the X-Z plane, so the LSCR record can
+// use neutral values (scale 1, no rotation, no offset).
+//
+// viewDistance was measured in game: a 1920x1080 screenshot of a 16:9 test
+// picture at the default field of view showed 89.9 x 50.9 units either side of
+// the centre (see visibleHalfSize).
 var (
-	cameraPos    = Vec3{-50, 600, 80}
-	cameraLookAt = Vec3{-50, 0, 0}
-	worldUp      = Vec3{0, 0, 1}
+	screenCentre = Vec3{50, 0, 0}
+	screenRight  = Vec3{1, 0, 0}
+	screenUp     = Vec3{0, 0, 1}
+	towardCamera = Vec3{0, -1, 0}
 )
+
+const viewDistance = 88.2
 
 // DefaultFOV is the game's default fUIMistMenu_CameraFOV_G.
 const DefaultFOV = 75.0
@@ -56,20 +64,13 @@ func (p Placement) withDefaults() Placement {
 	return p
 }
 
-// view returns the camera's forward, right and up directions.
-func view() (forward, right, up Vec3) {
-	forward = cameraLookAt.sub(cameraPos).normalized()
-	right = forward.cross(worldUp).normalized()
-	up = right.cross(forward)
-	return
-}
-
 // visibleHalfSize is half the width and height of the screen, measured on the
 // picture plane. The field of view is treated as the horizontal angle of a 4:3
 // view that widens with wider screens (Hor+), so the visible height is fixed.
+// At the default 75 degrees this gives 50.75 units, matching the in-game
+// measurement (50.9 vertically, 89.9 / (16/9) = 50.6 horizontally).
 func visibleHalfSize(screenRatio, fov float64) (float64, float64) {
-	dist := cameraLookAt.sub(cameraPos).length()
-	halfH := dist * math.Tan(fov*math.Pi/360) * 3 / 4
+	halfH := viewDistance * math.Tan(fov*math.Pi/360) * 3 / 4
 	return halfH * screenRatio, halfH
 }
 
@@ -95,8 +96,8 @@ func PlaneVertices(screenRatio, imageRatio float64, mode string, fov float64, p 
 	}
 	w, h = w*p.SizePct/100, h*p.SizePct/100
 
-	_, right, up := view()
-	c := cameraLookAt.add(right.mul(p.ShiftX / 100 * 2 * sw)).add(up.mul(p.ShiftY / 100 * 2 * sh))
+	right, up := screenRight, screenUp
+	c := screenCentre.add(right.mul(p.ShiftX / 100 * 2 * sw)).add(up.mul(p.ShiftY / 100 * 2 * sh))
 	return [4]Vec3{
 		c.sub(right.mul(w)).add(up.mul(h)),
 		c.sub(right.mul(w)).sub(up.mul(h)),
@@ -198,8 +199,7 @@ func BuildNIF(v [4]Vec3, texturePath string) []byte {
 	for _, p := range v {
 		radius = math.Max(radius, p.sub(center).length())
 	}
-	forward, _, _ := view()
-	normal := forward.mul(-1) // faces the camera
+	normal := towardCamera
 
 	var root, shape, shader writer
 	root.niAVObject(0)

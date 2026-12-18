@@ -55,7 +55,7 @@ To remove the screens, disable or uninstall the mod.
 
 ### Placement test
 
-The picture's size and position are calculated from Skyrim's default loading screen camera. If your game shows it too big, too small or off-centre (for example because another mod changes the loading screen camera), measure it:
+The picture's size and position were measured in game on a 16:9 screen at the default camera settings, and are calculated from that for other aspect ratios. If your game shows it too big, too small or off-centre (for example on an unusual screen, or because another mod changes the loading screen camera), measure it:
 
 1. On the Settings tab, click **Build placement test** and install the `LoadingScreenPlacementTest` zip it creates.
 2. Load a save. The loading screen shows a test picture with frames marked 70% to 130%.
@@ -122,7 +122,7 @@ GitHub Actions tests the code, builds the exe and creates a draft release with t
 
 The file formats and game behaviour come from public documentation:
 
-- Loading screen camera: the default `[Interface]` settings in `Skyrim.ini` (`fUIMistMenu_Camera…`), as listed in the [Step Mods INI guide](https://stepmodifications.org/wiki/Guide:Skyrim_INI/Interface).
+- Loading screen camera: the default `[Interface]` settings in `Skyrim.ini` (`fUIMistMenu_Camera…`), as listed in the [Step Mods INI guide](https://stepmodifications.org/wiki/Guide:Skyrim_INI/Interface), with the visible size measured from an in-game screenshot.
 - Loading screen records and how the game picks a screen: UESP's [LSCR format page](https://en.uesp.net/wiki/Skyrim_Mod:Mod_File_Format/LSCR) and [Skyrim:Loading Screens](https://en.uesp.net/wiki/Skyrim:Loading_Screens).
 - NIF mesh layout: the NifTools [nif.xml](https://github.com/niftools/nifxml) format description.
 - Plugin record layouts: [xEdit](https://github.com/TES5Edit/TES5Edit)'s Skyrim definitions.

@@ -134,7 +134,7 @@ func TestNIFStructure(t *testing.T) {
 }
 
 func TestPlaneGeometry(t *testing.T) {
-	forward, right, up := view()
+	forward, right, up := towardCamera, screenRight, screenUp
 	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 	for _, c := range []struct {
 		screen, image float64
@@ -143,8 +143,8 @@ func TestPlaneGeometry(t *testing.T) {
 		{21.0 / 9, 16.0 / 9, ModeFill}, {16.0 / 10, 0.75, ModeFill}, {32.0 / 9, 1, ModeStretch}} {
 		v := PlaneVertices(c.screen, c.image, c.mode, DefaultFOV, Placement{})
 		centre := v[0].add(v[2]).mul(0.5)
-		if centre.sub(cameraLookAt).length() > 1e-6 {
-			t.Errorf("%+v: picture not centred on the camera's look-at point", c)
+		if centre.sub(screenCentre).length() > 1e-6 {
+			t.Errorf("%+v: picture not centred on the screen", c)
 		}
 		w, h := v[3].sub(v[0]).length(), v[1].sub(v[0]).length()
 		if !near(v[3].sub(v[0]).dot(forward), 0) || !near(v[1].sub(v[0]).dot(forward), 0) {
@@ -168,6 +168,11 @@ func TestPlaneGeometry(t *testing.T) {
 				t.Errorf("%+v: stretch wrong", c)
 			}
 		}
+	}
+	// in-game measurement (1920x1080, default FOV): 89.9 x 50.9 units either side of the centre
+	m := PlaneVertices(16.0/9, 16.0/9, ModeStretch, DefaultFOV, Placement{})
+	if hw, hh := m[3].sub(m[0]).length()/2, m[1].sub(m[0]).length()/2; math.Abs(hw-89.9)/89.9 > 0.01 || math.Abs(hh-50.9)/50.9 > 0.01 {
+		t.Errorf("visible area %.1f x %.1f does not match the in-game measurement", hw, hh)
 	}
 	// fine-tuning: 10% bigger, moved a fifth of the screen right and a tenth up
 	base := PlaneVertices(16.0/9, 16.0/9, ModeStretch, DefaultFOV, Placement{})
