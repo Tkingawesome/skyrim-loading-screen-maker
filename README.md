@@ -1,6 +1,6 @@
 # Skyrim Loading Screen Maker
 
-Turn a folder of screenshots or artwork into a Skyrim Special Edition loading screen mod, ready to install with Mod Organizer 2 or Vortex.
+Turn a folder of screenshots or artwork into a SSE loading screen mod, ready to install with Mod Organizer 2 or Vortex.
 
 ![The app with six images loaded and the preview showing one of them](docs/screenshot.png)
 
@@ -22,12 +22,11 @@ Supported images: PNG, JPG, WebP, BMP, TGA, TIFF and GIF.
 ## Requirements
 
 - Windows 10 or 11, 64-bit.
-- Microsoft Edge WebView2 Runtime. It's part of Windows 11 and is already installed on almost every Windows 10 PC. If it's missing, the app tells you and links to Microsoft's download.
 - Skyrim Special Edition or Anniversary Edition. No SKSE or other mods needed.
 
 ## How to use
 
-1. Download the latest zip from the [Releases](https://github.com/Tkingawesome/skyrim-loading-screen-maker/releases) page and unzip it anywhere.
+1. Download the latest zip from the [Releases](https://github.com/Tkingawesome/skyrim-loading-screen-maker/releases) page or the Nexus Page (insert here) and unzip it anywhere.
 2. Run `LoadingScreenMaker.exe`.
 3. Click **Open folder** and choose the folder with your images.
 4. Untick any images you don't want. Click an image to preview it and to give it text.
@@ -35,7 +34,7 @@ Supported images: PNG, JPG, WebP, BMP, TGA, TIFF and GIF.
 6. Click **Build**.
 7. Install the zip it creates with your mod manager, and enable the plugin.
 
-To remove the screens, disable or uninstall the mod like any other.
+To remove the screens, disable or uninstall the mod.
 
 ## Settings
 
