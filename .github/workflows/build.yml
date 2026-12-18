@@ -1,7 +1,9 @@
 name: Build
 
-# Every push and pull request is tested and built; the .exe is attached to the run.
-# Pushing a tag such as v1.0.0 also creates a draft GitHub release with the zip.
+# Every push and pull request is tested and built; the zip is attached to the run.
+# Pushes to main (and v* tags) also keep a draft GitHub release for the version in
+# the VERSION file up to date, using docs/release-notes/v<version>.md as its text.
+# Published releases are never changed.
 
 on:
   push:
@@ -32,13 +34,13 @@ jobs:
       - name: Work out version
         id: ver
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            v="${GITHUB_REF_NAME#v}"
-            echo "file=$v" >> "$GITHUB_OUTPUT"
-            echo "label=$v" >> "$GITHUB_OUTPUT"
+          v="$(tr -d ' \r\n' < VERSION)"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; fi
+          echo "file=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            echo "label=$v-dev.${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           else
-            echo "file=0.0.0" >> "$GITHUB_OUTPUT"
-            echo "label=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+            echo "label=$v" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Icon, manifest and version info
@@ -72,13 +74,31 @@ jobs:
             SHA256SUMS.txt
 
       - name: Draft GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          draft: true
-          name: Skyrim Loading Screen Maker ${{ steps.ver.outputs.label }}
-          body_path: docs/release-notes/v${{ steps.ver.outputs.label }}.md
-          files: |
-            SkyrimLoadingScreenMaker-*.zip
-            SHA256SUMS.txt
-          fail_on_unmatched_files: true
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          V: ${{ steps.ver.outputs.file }}
+        run: |
+          tag="v$V"
+          notes="docs/release-notes/$tag.md"
+          files=(SkyrimLoadingScreenMaker-*.zip SHA256SUMS.txt)
+          state=$(gh release list --limit 100 --json tagName,isDraft \
+            --jq ".[] | select(.tagName == \"$tag\") | if .isDraft then \"draft\" else \"published\" end" | head -n1)
+          case "$state" in
+            published)
+              echo "$tag is already published; leaving it unchanged." ;;
+            draft)
+              gh release upload "$tag" "${files[@]}" --clobber
+              gh release edit "$tag" --target "$GITHUB_SHA"
+              if [ -f "$notes" ]; then gh release edit "$tag" --notes-file "$notes"; fi
+              echo "Updated the draft release $tag." ;;
+            *)
+              if [ ! -f "$notes" ]; then
+                echo "::warning::Add $notes to get a draft release for $tag."
+                exit 0
+              fi
+              gh release create "$tag" "${files[@]}" --draft --target "$GITHUB_SHA" \
+                --title "Skyrim Loading Screen Maker $V" --notes-file "$notes"
+              echo "Created the draft release $tag." ;;
+          esac

@@ -101,7 +101,11 @@ You need [Go](https://go.dev/dl/) 1.23 or newer. Dependencies are vendored, so n
 
 ### Making a release
 
-Push a tag such as `v1.0.0`. GitHub Actions tests the code, builds the exe and creates a draft release with the zip and checksums. The release text comes from `docs/release-notes/v1.0.0.md`. Review the draft on GitHub, then publish it.
+1. Put the new version number in `VERSION`, for example `1.1.0`.
+2. Write the release text in `docs/release-notes/v1.1.0.md`.
+3. Push to `main`.
+
+GitHub Actions tests the code, builds the exe and creates a draft release with the zip and checksums. Later pushes update the draft. Review it under Releases on GitHub, then publish it. Publishing creates the `v1.1.0` tag, and a published release is never changed by later builds.
 
 ## Credits
 
