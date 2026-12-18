@@ -208,6 +208,7 @@ func (s *Server) apiBuild(r *http.Request) (any, error) {
 	req, err := decode[struct {
 		Options gen.Options
 		Items   []gen.Item
+		Test    bool // build the placement test instead of the user's images
 	}](r)
 	if err != nil {
 		return nil, err
@@ -218,7 +219,7 @@ func (s *Server) apiBuild(r *http.Request) (any, error) {
 		return nil, errors.New("a build is already running")
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	j := &job{cancel: cancel, running: true, total: len(req.Items)}
+	j := &job{cancel: cancel, running: true, total: max(1, len(req.Items))}
 	s.job = j
 	logf := func(line string) {
 		s.mu.Lock()
@@ -231,7 +232,13 @@ func (s *Server) apiBuild(r *http.Request) (any, error) {
 		s.mu.Unlock()
 	}
 	go func() {
-		res, err := gen.Build(ctx, req.Options, req.Items, logf, prog)
+		var res *gen.Result
+		var err error
+		if req.Test {
+			res, err = gen.BuildPlacementTest(ctx, req.Options, logf, prog)
+		} else {
+			res, err = gen.Build(ctx, req.Options, req.Items, logf, prog)
+		}
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		j.running, j.result = false, res

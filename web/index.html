@@ -171,11 +171,35 @@
       </div>
 
       <div class="group">
-        <h3>Advanced</h3>
+        <h3>Placement</h3>
+        <p class="hint group-intro">The picture is sized from Skyrim's default loading screen camera. If it doesn't sit right in your game, build the placement test, look at it in game, and adjust here.</p>
+        <div class="grid3">
+          <div class="field">
+            <label for="sizePct">Picture size (%)</label>
+            <input id="sizePct" data-key="sizePct" type="number" min="20" max="400" step="1">
+          </div>
+          <div class="field">
+            <label for="shiftX">Move right (% of screen)</label>
+            <input id="shiftX" data-key="shiftX" type="number" min="-50" max="50" step="0.5">
+          </div>
+          <div class="field">
+            <label for="shiftY">Move up (% of screen)</label>
+            <input id="shiftY" data-key="shiftY" type="number" min="-50" max="50" step="0.5">
+          </div>
+        </div>
         <div class="field narrow">
           <label for="fov">Menu camera field of view</label>
           <input id="fov" data-key="fov" type="number" min="20" max="150" step="1">
           <small>Change only if another mod sets fUIMistMenu_CameraFOV_G. The game's value is 75.</small>
+        </div>
+        <div class="test-steps">
+          <button class="btn" id="buildTest">Build placement test</button>
+          <ol class="hint">
+            <li>Install the LoadingScreenPlacementTest zip it creates and enable its plugin.</li>
+            <li>Load a save. The test picture shows on the loading screen.</li>
+            <li>Note which frame lines up with each screen edge, and where the cross sits. If the 110% frame lines up with the edges, the picture is 10% too big: set Picture size to 100 ÷ 1.1 ≈ 91.</li>
+            <li>Set Picture size and the moves above, build the test again to check, then uninstall it.</li>
+          </ol>
         </div>
         <button class="link" id="resetSettings">Reset all settings</button>
       </div>

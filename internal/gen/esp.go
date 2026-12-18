@@ -14,7 +14,7 @@ type Screen struct {
 type PluginOptions struct {
 	Author, Description string
 	Light               bool // ESL flag
-	Prefer              bool // always-true condition: favoured over unconditioned vanilla screens
+	Prefer              bool // always-true condition: conditioned screens are chosen over unconditioned ones (UESP)
 	MainMenu            bool // "Displays In Main Menu" record flag
 }
 
@@ -78,7 +78,7 @@ func BuildESP(screens []Screen, o PluginOptions) ([]byte, error) {
 				}
 			})),
 			sub(&st, "MODL", zstr(s.Mesh)),
-			sub(&st, "DNAM", pack(func(w *writer) { w.f32(90); w.u32(0) })),
+			sub(&st, "DNAM", pack(func(w *writer) { w.f32(90); w.u32(0) })), // xEdit's default max angle, no material
 			sub(&ls, "EDID", zstr(s.EditorID)),
 			sub(&ls, "DESC", zstr(s.Caption)),
 		); err != nil {
@@ -99,10 +99,13 @@ func BuildESP(screens []Screen, o PluginOptions) ([]byte, error) {
 			}))
 		}
 		_ = sub(&ls, "NNAM", pack(func(w *writer) { w.u32(statID) }))
-		_ = sub(&ls, "SNAM", pack(func(w *writer) { w.f32(2) }))
-		_ = sub(&ls, "RNAM", pack(func(w *writer) { w.i16(-90); w.i16(0); w.i16(0) }))
+		// The mesh is already placed in loading-screen space, so the record's
+		// scale, rotation and offset are neutral; ONAM 0..0 stops the player
+		// from turning the picture.
+		_ = sub(&ls, "SNAM", pack(func(w *writer) { w.f32(1) }))
+		_ = sub(&ls, "RNAM", pack(func(w *writer) { w.i16(0); w.i16(0); w.i16(0) }))
 		_ = sub(&ls, "ONAM", pack(func(w *writer) { w.i16(0); w.i16(0) }))
-		_ = sub(&ls, "XNAM", pack(func(w *writer) { w.f32s(-45, 0, 0) }))
+		_ = sub(&ls, "XNAM", pack(func(w *writer) { w.f32s(0, 0, 0) }))
 
 		record(&stats, "STAT", statID, 0, st.Bytes())
 		flags := uint32(0)

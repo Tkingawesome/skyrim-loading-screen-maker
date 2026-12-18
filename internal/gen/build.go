@@ -17,20 +17,21 @@ import (
 
 // Options describe the mod to build.
 type Options struct {
-	ModName     string  `json:"modName"`    // folder name and asset sub-folder
-	PluginName  string  `json:"pluginName"` // plugin file name; empty = <ModName>.esp
-	OutputDir   string  `json:"outputDir"`
-	Author      string  `json:"author"`
-	ScreenRatio float64 `json:"screenRatio"`
-	Mode        string  `json:"mode"`
-	MaxSize     int     `json:"maxSize"`
-	Format      string  `json:"format"`
-	Mipmaps     bool    `json:"mipmaps"`
-	Prefer      bool    `json:"prefer"`
-	MainMenu    bool    `json:"mainMenu"`
-	Light       bool    `json:"light"`
-	Zip         bool    `json:"zip"`
-	FOV         float64 `json:"fov"`
+	ModName     string    `json:"modName"`    // folder name and asset sub-folder
+	PluginName  string    `json:"pluginName"` // plugin file name; empty = <ModName>.esp
+	OutputDir   string    `json:"outputDir"`
+	Author      string    `json:"author"`
+	ScreenRatio float64   `json:"screenRatio"`
+	Mode        string    `json:"mode"`
+	MaxSize     int       `json:"maxSize"`
+	Format      string    `json:"format"`
+	Mipmaps     bool      `json:"mipmaps"`
+	Prefer      bool      `json:"prefer"`
+	MainMenu    bool      `json:"mainMenu"`
+	Light       bool      `json:"light"`
+	Zip         bool      `json:"zip"`
+	FOV         float64   `json:"fov"`
+	Placement   Placement `json:"placement"`
 }
 
 // Item is one source image and its loading screen text.
@@ -71,8 +72,9 @@ func (o *Options) Defaults() {
 		o.Format = FormatBC1
 	}
 	if o.FOV <= 3 || o.FOV > 170 {
-		o.FOV = 75
+		o.FOV = DefaultFOV
 	}
+	o.Placement = o.Placement.withDefaults()
 }
 
 // Build writes textures, meshes, the plugin and (optionally) a zip.
@@ -207,7 +209,7 @@ func buildOne(o Options, it Item, stem, modDir, meshRel, texRel string) (r oneRe
 	if r.err = os.WriteFile(filepath.Join(modDir, texFile), dds, 0o644); r.err != nil {
 		return
 	}
-	verts := PlaneVertices(o.ScreenRatio, float64(img.Rect.Dx())/float64(img.Rect.Dy()), o.Mode, o.FOV)
+	verts := PlaneVertices(o.ScreenRatio, float64(img.Rect.Dx())/float64(img.Rect.Dy()), o.Mode, o.FOV, o.Placement)
 	nifFile := filepath.Join(meshRel, stem+".nif")
 	texPath := `textures\` + o.ModName + `\` + stem + ".dds"
 	if r.err = os.WriteFile(filepath.Join(modDir, nifFile), BuildNIF(verts, texPath), 0o644); r.err != nil {

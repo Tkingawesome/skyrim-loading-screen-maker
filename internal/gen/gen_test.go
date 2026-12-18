@@ -2,51 +2,258 @@ package gen
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/binary"
+	"fmt"
 	"image"
 	"image/color"
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 )
 
-// The reference files in testdata were written by the original prototype,
-// whose mesh output is byte-identical to a mesh known to work in game.
-func nifBody(b []byte) []byte { return b[bytes.Index(b, []byte("BSFadeNode"))-4:] }
+// ---- a small NIF reader that follows the NifTools nif.xml layout ----
 
-func TestNIFMatchesReference(t *testing.T) {
-	var cases []struct {
-		Screen, Image, Fov float64
-		Mode               string
+type reader struct {
+	b   []byte
+	pos int
+	t   *testing.T
+}
+
+func (r *reader) take(n int) []byte {
+	if r.pos+n > len(r.b) {
+		r.t.Fatalf("read past end at %d (+%d of %d)", r.pos, n, len(r.b))
 	}
-	raw, _ := os.ReadFile("testdata/nif_cases.json")
-	if err := json.Unmarshal(raw, &cases); err != nil {
-		t.Fatal(err)
+	v := r.b[r.pos : r.pos+n]
+	r.pos += n
+	return v
+}
+func (r *reader) u8() byte      { return r.take(1)[0] }
+func (r *reader) u16() uint16   { return binary.LittleEndian.Uint16(r.take(2)) }
+func (r *reader) u32() uint32   { return binary.LittleEndian.Uint32(r.take(4)) }
+func (r *reader) i32() int32    { return int32(r.u32()) }
+func (r *reader) u64() uint64   { return binary.LittleEndian.Uint64(r.take(8)) }
+func (r *reader) f32() float64  { return float64(math.Float32frombits(r.u32())) }
+func (r *reader) sized() string { return string(r.take(int(r.u32()))) }
+
+func TestNIFStructure(t *testing.T) {
+	verts := PlaneVertices(16.0/9, 16.0/9, ModeFit, DefaultFOV, Placement{})
+	data := BuildNIF(verts, `textures\Mod\shot.dds`)
+	r := &reader{b: data, t: t}
+	if hdr := string(r.take(39)); hdr != "Gamebryo File Format, Version 20.2.0.7\n" {
+		t.Fatalf("header %q", hdr)
 	}
-	for i, c := range cases {
-		want, _ := os.ReadFile(filepath.Join("testdata", "ref_"+string(rune('0'+i))+".nif"))
-		got := BuildNIF(PlaneVertices(c.Screen, c.Image, c.Mode, c.Fov), `textures\Mod\café shot.dds`)
-		if !bytes.Equal(nifBody(got), nifBody(want)) {
-			t.Errorf("case %d (%+v): mesh differs from reference", i, c)
+	if v, endian, uv := r.u32(), r.u8(), r.u32(); v != 0x14020007 || endian != 1 || uv != 12 {
+		t.Fatal("version fields")
+	}
+	nBlocks := int(r.u32())
+	if r.u32() != 100 {
+		t.Fatal("BS version")
+	}
+	for i := 0; i < 3; i++ {
+		r.take(int(r.u8()))
+	}
+	types := make([]string, r.u16())
+	for i := range types {
+		types[i] = r.sized()
+	}
+	idx := make([]int, nBlocks)
+	for i := range idx {
+		idx[i] = int(r.u16())
+	}
+	sizes := make([]int, nBlocks)
+	for i := range sizes {
+		sizes[i] = int(r.u32())
+	}
+	nStr, longest := int(r.u32()), int(r.u32())
+	for i := 0; i < nStr; i++ {
+		if s := r.sized(); len(s) > longest {
+			t.Fatal("max string length too small")
 		}
+	}
+	if r.u32() != 0 {
+		t.Fatal("groups")
+	}
+
+	for b := 0; b < nBlocks; b++ {
+		start := r.pos
+		switch types[idx[b]] {
+		case "BSFadeNode":
+			r.take(4*4 + 4*13 + 4) // NiObjectNET, flags, transform, collision
+			n := int(r.u32())
+			r.take(4 * n)
+			r.take(4 * int(r.u32()))
+		case "BSTriShape":
+			r.take(4*4 + 4*13 + 4)
+			r.take(16)    // bounding sphere
+			r.take(4 * 3) // skin, shader, alpha
+			desc := r.u64()
+			nTri, nVert := int(r.u16()), int(r.u16())
+			size := int(desc&0xF) * 4
+			if attrs := desc >> 44; attrs != 0xB || size != 24 || (desc>>8)&0xF != 4 || (desc>>16)&0xF != 5 {
+				t.Fatalf("vertex desc %#x", desc)
+			}
+			if ds := int(r.u32()); ds != size*nVert+nTri*6 {
+				t.Fatalf("data size %d", ds)
+			}
+			for v := 0; v < nVert; v++ {
+				x, y, z := r.f32(), r.f32(), r.f32()
+				if math.Abs(x-verts[v][0]) > 1e-3 || math.Abs(y-verts[v][1]) > 1e-3 || math.Abs(z-verts[v][2]) > 1e-3 {
+					t.Fatalf("vertex %d moved", v)
+				}
+				r.take(size - 12)
+			}
+			for i := 0; i < nTri*3; i++ {
+				if int(r.u16()) >= nVert {
+					t.Fatal("triangle index out of range")
+				}
+			}
+			if r.u32() != 0 {
+				t.Fatal("particle data")
+			}
+		case "BSEffectShaderProperty":
+			r.take(4 * 3) // NiObjectNET
+			r.take(4 * 2) // shader flags
+			r.take(4 * 4) // UV offset, scale
+			if tex := r.sized(); tex != `textures\Mod\shot.dds` {
+				t.Fatalf("texture %q", tex)
+			}
+			r.take(4)     // clamp, lighting influence, env LOD, unused
+			r.take(4 * 4) // falloff
+			r.take(4 * 4) // base colour
+			r.take(4 * 2) // base colour scale, soft falloff depth
+			r.sized()     // greyscale texture
+		default:
+			t.Fatalf("unexpected block %s", types[idx[b]])
+		}
+		if r.pos-start != sizes[b] {
+			t.Fatalf("block %d (%s): read %d bytes, header says %d", b, types[idx[b]], r.pos-start, sizes[b])
+		}
+	}
+	if r.u32() != 1 || r.i32() != 0 || r.pos != len(data) {
+		t.Fatal("footer")
 	}
 }
 
-func TestESPMatchesReference(t *testing.T) {
-	screens := []Screen{
-		{EditorID: "Mod_0001", Mesh: `Mod\a.nif`, Caption: "Fus Ro Dah — café “quotes” 日本", Bounds: [6]int16{-43, -25, 0, 48, 26, 8}},
-		{EditorID: "Mod_0002", Mesh: `Mod\b.nif`, Caption: "", Bounds: [6]int16{-1, -2, -3, 4, 5, 6}},
-	}
-	check := func(name string, s []Screen, o PluginOptions) {
-		want, _ := os.ReadFile("testdata/" + name)
-		got, err := BuildESP(s, o)
-		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s differs from reference (err %v)", name, err)
+func TestPlaneGeometry(t *testing.T) {
+	forward, right, up := view()
+	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
+	for _, c := range []struct {
+		screen, image float64
+		mode          string
+	}{{16.0 / 9, 16.0 / 9, ModeFit}, {16.0 / 9, 4.0 / 3, ModeFit}, {16.0 / 9, 21.0 / 9, ModeFit},
+		{21.0 / 9, 16.0 / 9, ModeFill}, {16.0 / 10, 0.75, ModeFill}, {32.0 / 9, 1, ModeStretch}} {
+		v := PlaneVertices(c.screen, c.image, c.mode, DefaultFOV, Placement{})
+		centre := v[0].add(v[2]).mul(0.5)
+		if centre.sub(cameraLookAt).length() > 1e-6 {
+			t.Errorf("%+v: picture not centred on the camera's look-at point", c)
+		}
+		w, h := v[3].sub(v[0]).length(), v[1].sub(v[0]).length()
+		if !near(v[3].sub(v[0]).dot(forward), 0) || !near(v[1].sub(v[0]).dot(forward), 0) {
+			t.Errorf("%+v: picture not facing the camera", c)
+		}
+		if v[3].sub(v[0]).dot(right) <= 0 || v[0].sub(v[1]).dot(up) <= 0 {
+			t.Errorf("%+v: picture mirrored or upside down", c)
+		}
+		sw, sh := visibleHalfSize(c.screen, DefaultFOV)
+		switch c.mode {
+		case ModeFit:
+			if !near(w/h, c.image) || w > 2*sw+1e-6 || h > 2*sh+1e-6 || (!near(w, 2*sw) && !near(h, 2*sh)) {
+				t.Errorf("%+v: fit wrong (%.1f x %.1f, screen %.1f x %.1f)", c, w, h, 2*sw, 2*sh)
+			}
+		case ModeFill:
+			if !near(w/h, c.image) || w < 2*sw-1e-6 || h < 2*sh-1e-6 || (!near(w, 2*sw) && !near(h, 2*sh)) {
+				t.Errorf("%+v: fill wrong", c)
+			}
+		case ModeStretch:
+			if !near(w, 2*sw) || !near(h, 2*sh) {
+				t.Errorf("%+v: stretch wrong", c)
+			}
 		}
 	}
-	check("ref.esp", screens, PluginOptions{Author: "Tester", Description: "2 loading screens", Light: true, Prefer: true, MainMenu: true})
-	check("ref_plain.esp", screens[:1], PluginOptions{Author: "Tester"})
+	// fine-tuning: 10% bigger, moved a fifth of the screen right and a tenth up
+	base := PlaneVertices(16.0/9, 16.0/9, ModeStretch, DefaultFOV, Placement{})
+	moved := PlaneVertices(16.0/9, 16.0/9, ModeStretch, DefaultFOV, Placement{SizePct: 110, ShiftX: 20, ShiftY: 10})
+	sw, sh := visibleHalfSize(16.0/9, DefaultFOV)
+	d := moved[0].add(moved[2]).mul(0.5).sub(base[0].add(base[2]).mul(0.5))
+	if !near(d.dot(right), 0.2*2*sw) || !near(d.dot(up), 0.1*2*sh) {
+		t.Error("shift wrong")
+	}
+	if !near(moved[3].sub(moved[0]).length(), 1.1*base[3].sub(base[0]).length()) {
+		t.Error("size adjustment wrong")
+	}
+}
+
+func TestESPStructure(t *testing.T) {
+	screens := []Screen{
+		{EditorID: "Mod_0001", Mesh: `Mod\a.nif`, Caption: "Fus Ro Dah — café “quotes” 日本", Bounds: [6]int16{-1, -2, -3, 4, 5, 6}},
+		{EditorID: "Mod_0002", Mesh: `Mod\b.nif`},
+	}
+	data, err := BuildESP(screens, PluginOptions{Author: "Tester", Light: true, Prefer: true, MainMenu: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type rec struct {
+		tag   string
+		flags uint32
+		id    uint32
+		subs  map[string][]byte
+		order []string
+	}
+	var recs []rec
+	parse := func(b []byte) rec {
+		r := rec{tag: string(b[:4]), flags: binary.LittleEndian.Uint32(b[8:]), id: binary.LittleEndian.Uint32(b[12:]), subs: map[string][]byte{}}
+		if v := binary.LittleEndian.Uint16(b[20:]); v != 44 {
+			t.Fatalf("form version %d", v)
+		}
+		body := b[24 : 24+binary.LittleEndian.Uint32(b[4:])]
+		for p := 0; p < len(body); {
+			tag, n := string(body[p:p+4]), int(binary.LittleEndian.Uint16(body[p+4:]))
+			r.subs[tag], r.order = body[p+6:p+6+n], append(r.order, tag)
+			p += 6 + n
+		}
+		return r
+	}
+	for p := 0; p < len(data); {
+		if string(data[p:p+4]) == "GRUP" {
+			p += 24
+			continue
+		}
+		recs = append(recs, parse(data[p:]))
+		p += 24 + int(binary.LittleEndian.Uint32(data[p+4:]))
+	}
+	if len(recs) != 5 || recs[0].tag != "TES4" || recs[0].flags != 0x200 {
+		t.Fatalf("expected TES4 + 2 STAT + 2 LSCR, got %d records", len(recs))
+	}
+	lscr := recs[3]
+	if lscr.tag != "LSCR" || lscr.flags != 0x400 || lscr.id != 0x01000801 {
+		t.Fatalf("first LSCR: %+v", lscr)
+	}
+	want := []string{"EDID", "DESC", "CTDA", "NNAM", "SNAM", "RNAM", "ONAM", "XNAM"}
+	if fmt.Sprint(lscr.order) != fmt.Sprint(want) {
+		t.Fatalf("LSCR subrecord order %v", lscr.order)
+	}
+	if string(lscr.subs["DESC"]) != "Fus Ro Dah \x97 caf\xe9 \x93quotes\x94 ??\x00" {
+		t.Fatalf("caption encoding %q", lscr.subs["DESC"])
+	}
+	if math.Float32frombits(binary.LittleEndian.Uint32(lscr.subs["SNAM"])) != 1 ||
+		!bytes.Equal(lscr.subs["RNAM"], make([]byte, 6)) || !bytes.Equal(lscr.subs["XNAM"], make([]byte, 12)) {
+		t.Fatal("placement should be neutral")
+	}
+	if c := lscr.subs["CTDA"]; len(c) != 32 || c[0] != 0xA0 || binary.LittleEndian.Uint16(c[8:]) != 77 {
+		t.Fatal("expected GetRandomPercent <= 100 condition")
+	}
+	if binary.LittleEndian.Uint32(lscr.subs["NNAM"]) != recs[1].id {
+		t.Fatal("LSCR should point at its STAT")
+	}
+}
+
+func TestTestPattern(t *testing.T) {
+	img := TestPattern(16.0 / 9)
+	if img.Rect.Dx() != 2400 || img.Rect.Dy() != 1350 {
+		t.Fatalf("size %v", img.Rect)
+	}
+	if c := img.RGBAAt(1200, 675); c.R != 255 || c.G != 255 {
+		t.Fatal("centre cross missing")
+	}
 }
 
 func TestPluginFileName(t *testing.T) {

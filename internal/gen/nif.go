@@ -6,15 +6,19 @@ import (
 	"math"
 )
 
-// In-game calibration of the picture plane and LSCR placement. These values
-// come from Jampi0n's Easy Loading Screen Generator (GPL-3.0), which found
-// them by testing in game; this file writes the mesh itself.
-const (
-	refHalfWidth  = 44.8 // half width of a plane that fills a 1.6 (16:10) screen
-	refHalfHeight = 27.7
-	refOffsetX    = 2.5
-	refRatio      = 1.6
+// Loading screen camera, from the default Skyrim.ini [Interface] settings
+// (fUIMistMenu_CameraX_G/Y_G/Z_G, fUIMistMenu_CameraLookAtX_G/Y_G/Z_G and
+// fUIMistMenu_CameraFOV_G). The picture is placed on the plane through the
+// look-at point that faces the camera, so the LSCR record can use neutral
+// values (scale 1, no rotation, no offset).
+var (
+	cameraPos    = Vec3{-50, 600, 80}
+	cameraLookAt = Vec3{-50, 0, 0}
+	worldUp      = Vec3{0, 0, 1}
 )
+
+// DefaultFOV is the game's default fUIMistMenu_CameraFOV_G.
+const DefaultFOV = 75.0
 
 // Image fit modes.
 const (
@@ -23,36 +27,82 @@ const (
 	ModeStretch = "stretch" // distorted to the screen
 )
 
-// Vec3 is a 3D point.
+// Vec3 is a 3D point or direction.
 type Vec3 [3]float64
 
+func (a Vec3) add(b Vec3) Vec3    { return Vec3{a[0] + b[0], a[1] + b[1], a[2] + b[2]} }
+func (a Vec3) sub(b Vec3) Vec3    { return Vec3{a[0] - b[0], a[1] - b[1], a[2] - b[2]} }
+func (a Vec3) mul(s float64) Vec3 { return Vec3{a[0] * s, a[1] * s, a[2] * s} }
+func (a Vec3) dot(b Vec3) float64 { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+func (a Vec3) length() float64    { return math.Sqrt(a.dot(a)) }
+func (a Vec3) normalized() Vec3   { return a.mul(1 / a.length()) }
+func (a Vec3) cross(b Vec3) Vec3 {
+	return Vec3{a[1]*b[2] - a[2]*b[1], a[2]*b[0] - a[0]*b[2], a[0]*b[1] - a[1]*b[0]}
+}
+
+// Placement fine-tunes where the picture sits, for setups that differ from the
+// defaults. Size is a percentage (100 = as calculated); shifts are a percentage
+// of the screen's width or height (positive = right / up).
+type Placement struct {
+	SizePct float64 `json:"sizePct"`
+	ShiftX  float64 `json:"shiftX"`
+	ShiftY  float64 `json:"shiftY"`
+}
+
+func (p Placement) withDefaults() Placement {
+	if p.SizePct <= 0 {
+		p.SizePct = 100
+	}
+	return p
+}
+
+// view returns the camera's forward, right and up directions.
+func view() (forward, right, up Vec3) {
+	forward = cameraLookAt.sub(cameraPos).normalized()
+	right = forward.cross(worldUp).normalized()
+	up = right.cross(forward)
+	return
+}
+
+// visibleHalfSize is half the width and height of the screen, measured on the
+// picture plane. The field of view is treated as the horizontal angle of a 4:3
+// view that widens with wider screens (Hor+), so the visible height is fixed.
+func visibleHalfSize(screenRatio, fov float64) (float64, float64) {
+	dist := cameraLookAt.sub(cameraPos).length()
+	halfH := dist * math.Tan(fov*math.Pi/360) * 3 / 4
+	return halfH * screenRatio, halfH
+}
+
 // PlaneVertices returns the corners (top-left, bottom-left, bottom-right,
-// top-right) of the picture plane in loading-screen space.
-func PlaneVertices(screenRatio, imageRatio float64, mode string, fov float64) [4]Vec3 {
-	w, h := 1.0, refRatio/screenRatio // this size fills the whole screen
+// top-right) of the picture in loading-screen space.
+func PlaneVertices(screenRatio, imageRatio float64, mode string, fov float64, p Placement) [4]Vec3 {
+	p = p.withDefaults()
+	sw, sh := visibleHalfSize(screenRatio, fov)
+	w, h := sw, sh // stretch: exactly the screen
 	switch mode {
 	case ModeFit:
-		if screenRatio > imageRatio {
-			w *= imageRatio / screenRatio
-		} else if screenRatio < imageRatio {
-			h *= screenRatio / imageRatio
+		if imageRatio > screenRatio {
+			h = sw / imageRatio
+		} else {
+			w = sh * imageRatio
 		}
 	case ModeFill:
-		if screenRatio > imageRatio {
-			h *= screenRatio / imageRatio
-		} else if screenRatio < imageRatio {
-			w *= imageRatio / screenRatio
+		if imageRatio > screenRatio {
+			w = sh * imageRatio
+		} else {
+			h = sw / imageRatio
 		}
 	}
-	yOff := 0.622 - 0.108*screenRatio
-	if mode == ModeFit && imageRatio > screenRatio {
-		yOff = 0.37
+	w, h = w*p.SizePct/100, h*p.SizePct/100
+
+	_, right, up := view()
+	c := cameraLookAt.add(right.mul(p.ShiftX / 100 * 2 * sw)).add(up.mul(p.ShiftY / 100 * 2 * sh))
+	return [4]Vec3{
+		c.sub(right.mul(w)).add(up.mul(h)),
+		c.sub(right.mul(w)).sub(up.mul(h)),
+		c.add(right.mul(w)).sub(up.mul(h)),
+		c.add(right.mul(w)).add(up.mul(h)),
 	}
-	k := (fov - 3) / 72 // fUIMistMenu_CameraFOV_G, 75 by default
-	w, h = w*k, h*k
-	x0, x1 := refOffsetX-refHalfWidth*w, refOffsetX+refHalfWidth*w
-	yt, yb, zb := yOff+refHalfHeight*h, yOff-refHalfHeight*h, 8.0*h
-	return [4]Vec3{{x0, yt, 0}, {x0, yb, zb}, {x1, yb, zb}, {x1, yt, 0}}
 }
 
 // Bounds returns the rounded-out object bounds (x1, y1, z1, x2, y2, z2).
@@ -84,18 +134,57 @@ func (w *writer) f32s(v ...float64) {
 }
 func (w *writer) sized(s string) { b := ToCP1252(s); w.u32(uint32(len(b))); w.Write(b) }
 
+// Field values below follow the NifTools nif.xml format description for
+// Skyrim SE (NIF 20.2.0.7, user version 12, BS version 100).
+const (
+	avObjectFlags = 0x8000E // nif.xml default for NiAVObject flags
+
+	// SkyrimShaderPropertyFlags1/2
+	sf1ZBufferTest  = 1 << 31
+	sf2ZBufferWrite = 1 << 0
+	sf2NoFade       = 1 << 3
+	sf2DoubleSided  = 1 << 4
+
+	// VertexAttribute bits, stored in bits 44+ of BSVertexDesc
+	vfVertex  = 1 << 0
+	vfUVs     = 1 << 1
+	vfNormals = 1 << 3
+
+	clampBoth = 0 // TexClampMode CLAMP_S_CLAMP_T
+)
+
+// vertex layout for VF_Vertex|VF_UVs|VF_Normals (BSVertexDataSSE):
+// position (12) + unused W (4) + half UV (4) + normal (3) + bitangent Y (1)
+const vertexSize = 24
+
+func vertexDesc() uint64 {
+	const (
+		uvOffset     = 16 / 4 // offsets are in 4-byte units
+		normalOffset = 20 / 4
+	)
+	return uint64(vertexSize/4) | uvOffset<<8 | normalOffset<<16 |
+		uint64(vfVertex|vfUVs|vfNormals)<<44
+}
+
+// normbyte maps -1..1 to 0..255 (nif.xml "normbyte").
+func normbyte(v float64) byte {
+	return byte(math.Round((math.Max(-1, math.Min(1, v)) + 1) / 2 * 255))
+}
+
 // niAVObject writes NiObjectNET + NiAVObject with an identity transform.
-func (w *writer) niAVObject(nameIdx int32, flags uint32) {
+func (w *writer) niAVObject(nameIdx int32) {
 	w.i32(nameIdx)
 	w.u32(0)  // extra data
 	w.i32(-1) // controller
-	w.u32(flags)
-	w.f32s(0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1)
-	w.i32(-1) // collision
+	w.u32(avObjectFlags)
+	w.f32s(0, 0, 0)                   // translation
+	w.f32s(1, 0, 0, 0, 1, 0, 0, 0, 1) // rotation
+	w.f32(1)                          // scale
+	w.i32(-1)                         // collision
 }
 
-// BuildNIF writes a Skyrim SE mesh (20.2.0.7, user version 12, BS version 100):
-// a BSFadeNode with one textured BSTriShape quad.
+// BuildNIF writes a mesh with one textured, unlit, double-sided quad:
+// BSFadeNode -> BSTriShape -> BSEffectShaderProperty.
 func BuildNIF(v [4]Vec3, texturePath string) []byte {
 	var lo, hi Vec3
 	lo, hi = v[0], v[0]
@@ -104,79 +193,70 @@ func BuildNIF(v [4]Vec3, texturePath string) []byte {
 			lo[i], hi[i] = math.Min(lo[i], p[i]), math.Max(hi[i], p[i])
 		}
 	}
-	c := Vec3{(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2}
-	r := 0.0
+	center := lo.add(hi).mul(0.5)
+	radius := 0.0
 	for _, p := range v {
-		r = math.Max(r, math.Sqrt((p[0]-c[0])*(p[0]-c[0])+(p[1]-c[1])*(p[1]-c[1])+(p[2]-c[2])*(p[2]-c[2])))
+		radius = math.Max(radius, p.sub(center).length())
 	}
-	return buildNIF(v, texturePath, [4]float64{c[0], c[1], c[2], r})
-}
+	forward, _, _ := view()
+	normal := forward.mul(-1) // faces the camera
 
-func buildNIF(v [4]Vec3, texturePath string, bound [4]float64) []byte {
-	var root, shape, shader, texset, alpha writer
-
-	root.niAVObject(0, 0x0008000E)
+	var root, shape, shader writer
+	root.niAVObject(0)
 	root.u32(1) // children
 	root.i32(1)
 	root.u32(0) // effects
 
-	uvs := [4][2]uint16{{0, 0}, {0, 0x3C00}, {0x3C00, 0x3C00}, {0x3C00, 0}} // half floats 0 / 1
-	shape.niAVObject(1, 0x0000000E)
-	shape.f32s(bound[:]...)
-	shape.i32(-1)                 // skin
-	shape.i32(2)                  // shader property
-	shape.i32(4)                  // alpha property
-	shape.u64(0x0001B00000650407) // VERTEX|UV|NORMAL|TANGENT, 28-byte vertices
-	shape.u16(2)                  // triangles
-	shape.u16(4)                  // vertices
-	shape.u32(4*28 + 2*6)
+	half := [4][2]uint16{{0, 0}, {0, 0x3C00}, {0x3C00, 0x3C00}, {0x3C00, 0}} // UVs as half floats 0 / 1
+	shape.niAVObject(1)
+	shape.f32s(center[0], center[1], center[2], radius)
+	shape.i32(-1) // skin
+	shape.i32(2)  // shader property
+	shape.i32(-1) // alpha property: none, the picture is opaque
+	shape.u64(vertexDesc())
+	shape.u16(2) // triangles
+	shape.u16(4) // vertices
+	shape.u32(4*vertexSize + 2*6)
 	for i, p := range v {
-		shape.f32s(p[0], p[1], p[2], 1.0) // position, bitangent X
-		shape.u16(uvs[i][0])
-		shape.u16(uvs[i][1])
-		shape.Write([]byte{0x80, 0x80, 0xFF, 0x7F, 0x80, 0x00, 0x80, 0x7F}) // normal+bitY, tangent+bitZ
+		shape.f32s(p[0], p[1], p[2])
+		shape.u32(0) // unused W
+		shape.u16(half[i][0])
+		shape.u16(half[i][1])
+		shape.Write([]byte{normbyte(normal[0]), normbyte(normal[1]), normbyte(normal[2]), normbyte(0)})
 	}
-	for _, t := range []uint16{0, 1, 2, 2, 3, 0} {
+	for _, t := range []uint16{0, 1, 2, 0, 2, 3} {
 		shape.u16(t)
 	}
 	shape.u32(0) // particle data size
 
-	shader.u32(0)  // shader type: default
 	shader.i32(-1) // name
 	shader.u32(0)  // extra data
 	shader.i32(-1) // controller
-	shader.u32(0x82400300)
-	shader.u32(0x00008001)
+	shader.u32(sf1ZBufferTest)
+	shader.u32(sf2ZBufferWrite | sf2NoFade | sf2DoubleSided)
 	shader.f32s(0, 0, 1, 1) // UV offset, UV scale
-	shader.i32(3)           // texture set
-	shader.f32s(0, 0, 0, 1) // emissive colour, multiple
-	shader.u32(3)           // clamp: wrap S, wrap T
-	shader.f32s(1, 0, 80, 0, 0, 0, 1, 0.3, 2)
+	shader.sized(texturePath)
+	shader.u8(clampBoth)
+	shader.u8(0)               // lighting influence: unlit, shows the image's own colours
+	shader.u8(0)               // env map min LOD
+	shader.u8(0)               // unused
+	shader.f32s(1, 1, 1, 1)    // falloff start/stop angle and opacity (falloff is off)
+	shader.f32s(1, 1, 1, 1, 1) // base colour (white), base colour scale
+	shader.f32(100)            // soft falloff depth (nif.xml default)
+	shader.sized("")           // greyscale texture
 
-	texset.u32(9)
-	texset.sized(texturePath)
-	for i := 0; i < 8; i++ {
-		texset.sized("")
-	}
-
-	alpha.i32(-1)
-	alpha.u32(0)
-	alpha.i32(-1)
-	alpha.u16(0x12EC)
-	alpha.u8(188)
-
-	types := []string{"BSFadeNode", "BSTriShape", "BSLightingShaderProperty", "BSShaderTextureSet", "NiAlphaProperty"}
-	blocks := []*writer{&root, &shape, &shader, &texset, &alpha}
-	strs := []string{"Scene Root", "LoadScreenArt"}
+	types := []string{"BSFadeNode", "BSTriShape", "BSEffectShaderProperty"}
+	blocks := []*writer{&root, &shape, &shader}
+	strs := []string{"LoadingScreen", "Picture"}
 
 	var out writer
 	out.WriteString("Gamebryo File Format, Version 20.2.0.7\n")
 	out.u32(0x14020007)
-	out.u8(1)
+	out.u8(1) // little endian
 	out.u32(12)
 	out.u32(uint32(len(blocks)))
-	out.u32(100)
-	for _, s := range []string{"LoadingScreenMaker", "", ""} { // author, process, export
+	out.u32(100)                                               // BS version: Skyrim SE
+	for _, s := range []string{"LoadingScreenMaker", "", ""} { // author, process script, export script
 		out.u8(uint8(len(s) + 1))
 		out.WriteString(s)
 		out.u8(0)
@@ -191,8 +271,12 @@ func buildNIF(v [4]Vec3, texturePath string, bound [4]float64) []byte {
 	for _, b := range blocks {
 		out.u32(uint32(b.Len()))
 	}
+	longest := 0
+	for _, s := range strs {
+		longest = max(longest, len(s))
+	}
 	out.u32(uint32(len(strs)))
-	out.u32(13) // longest string
+	out.u32(uint32(longest))
 	for _, s := range strs {
 		out.sized(s)
 	}

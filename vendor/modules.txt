@@ -24,7 +24,10 @@ github.com/tc-hib/winres/version
 golang.org/x/image/bmp
 golang.org/x/image/ccitt
 golang.org/x/image/draw
+golang.org/x/image/font
+golang.org/x/image/font/basicfont
 golang.org/x/image/math/f64
+golang.org/x/image/math/fixed
 golang.org/x/image/riff
 golang.org/x/image/tiff
 golang.org/x/image/tiff/lzw

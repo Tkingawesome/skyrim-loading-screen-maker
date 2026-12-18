@@ -11,6 +11,7 @@ const DEFAULTS = {
   modName: "CustomLoadingScreens", pluginName: "", author: "",
   aspect: "", customAspect: "", mode: "fit", maxSize: 2048, format: "bc1",
   mipmaps: true, prefer: true, mainMenu: true, light: true, zip: true, fov: 75,
+  sizePct: 100, shiftX: 0, shiftY: 0,
   outputDir: "", outputAuto: true, recursive: false, lastFolder: "",
 };
 const MODE_HELP = {
@@ -315,7 +316,7 @@ function renderSettings() {
 }
 
 function setSetting(key, value) {
-  if (["maxSize", "fov"].includes(key)) value = Number(value);
+  if (["maxSize", "fov", "sizePct", "shiftX", "shiftY"].includes(key)) value = Number(value);
   settings[key] = value;
   saveSettings();
   renderSettings();
@@ -323,6 +324,37 @@ function setSetting(key, value) {
 }
 
 // ---------- build ----------
+function buildOptions(outputDir, ratio) {
+  return {
+    modName: settings.modName, pluginName: settings.pluginName, outputDir, author: settings.author,
+    screenRatio: ratio, mode: settings.mode, maxSize: settings.maxSize, format: settings.format,
+    mipmaps: settings.mipmaps, prefer: settings.prefer, mainMenu: settings.mainMenu,
+    light: settings.light, zip: settings.zip, fov: settings.fov,
+    placement: { sizePct: settings.sizePct || 100, shiftX: settings.shiftX || 0, shiftY: settings.shiftY || 0 },
+  };
+}
+
+async function startJob(body, message) {
+  try {
+    await api("build", body);
+  } catch (e) { fail(e); return; }
+  state.building = true;
+  state.since = 0;
+  log(message, "dim");
+  setBuilding(true);
+  poll();
+}
+
+async function buildTest() {
+  if (state.building) return;
+  const outputDir = $("#outputDir").value.trim();
+  if (!outputDir) { toast("Choose where to save the mod first.", ""); $("#outputDir").focus(); return; }
+  const ratio = currentRatio();
+  if (!(ratio > 0)) { toast("The custom aspect ratio should look like 21:9 or 2.33.", "bad"); return; }
+  await startJob({ options: buildOptions(outputDir, ratio), items: [], test: true },
+    `Building the placement test into ${outputDir}`);
+}
+
 async function build() {
   if (state.building) {
     await api("cancel").catch(fail);
@@ -335,20 +367,7 @@ async function build() {
   const ratio = currentRatio();
   if (!(ratio > 0)) { toast("The custom aspect ratio should look like 21:9 or 2.33.", "bad"); switchTab("settings"); return; }
 
-  const options = {
-    modName: settings.modName, pluginName: settings.pluginName, outputDir, author: settings.author,
-    screenRatio: ratio, mode: settings.mode, maxSize: settings.maxSize, format: settings.format,
-    mipmaps: settings.mipmaps, prefer: settings.prefer, mainMenu: settings.mainMenu,
-    light: settings.light, zip: settings.zip, fov: settings.fov,
-  };
-  try {
-    await api("build", { options, items });
-  } catch (e) { fail(e); return; }
-  state.building = true;
-  state.since = 0;
-  log(`Building ${plural(items.length)} into ${outputDir}`, "dim");
-  setBuilding(true);
-  poll();
+  await startJob({ options: buildOptions(outputDir, ratio), items }, `Building ${plural(items.length)} into ${outputDir}`);
 }
 
 function setBuilding(on) {
@@ -357,7 +376,7 @@ function setBuilding(on) {
   b.querySelector("use").setAttribute("href", on ? "#i-stop" : "#i-play");
   $("#progress").hidden = !on;
   if (on) $("#bar").style.width = "0";
-  for (const id of ["#openFolder", "#addImages", "#rescan", "#emptyOpen"]) $(id).disabled = on;
+  for (const id of ["#openFolder", "#addImages", "#rescan", "#emptyOpen", "#buildTest"]) $(id).disabled = on;
   renderCount();
 }
 
@@ -491,6 +510,7 @@ function wire() {
     toast("Settings reset.", "");
   };
   $("#build").onclick = build;
+  $("#buildTest").onclick = buildTest;
 
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key === "o") { e.preventDefault(); pickFolder(); }
