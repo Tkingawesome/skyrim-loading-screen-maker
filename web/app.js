@@ -10,7 +10,7 @@ const ASPECTS = ["16:9", "16:10", "21:9", "32:9", "4:3"];
 const DEFAULTS = {
   modName: "CustomLoadingScreens", pluginName: "", author: "",
   aspect: "", customAspect: "", mode: "fit", maxSize: 2048, format: "bc1",
-  mipmaps: true, prefer: false, mainMenu: true, light: true, zip: true, fov: 75,
+  mipmaps: true, prefer: true, mainMenu: true, light: true, zip: true, fov: 75,
   outputDir: "", outputAuto: true, recursive: false, lastFolder: "",
 };
 const MODE_HELP = {
@@ -20,8 +20,10 @@ const MODE_HELP = {
 };
 
 const state = { images: [], sel: -1, folder: "", building: false, since: 0, undo: null };
+const SETTINGS_VERSION = 2;
 let settings = loadJSON("lsm.settings", {});
-settings = Object.assign({}, DEFAULTS, settings);
+if ((settings.version || 1) < 2) settings.prefer = true; // 1.0.1: replacing vanilla screens became the default
+settings = Object.assign({}, DEFAULTS, settings, { version: SETTINGS_VERSION });
 const savedCaptions = loadJSON("lsm.captions", {});
 
 function loadJSON(key, fallback) {
@@ -482,7 +484,7 @@ function wire() {
   };
   $("#resetSettings").onclick = () => {
     const keep = { outputDir: settings.outputDir, outputAuto: settings.outputAuto, lastFolder: settings.lastFolder };
-    settings = Object.assign({}, DEFAULTS, keep, { aspect: screenAspect() });
+    settings = Object.assign({}, DEFAULTS, keep, { aspect: screenAspect(), version: SETTINGS_VERSION });
     saveSettings();
     renderSettings();
     renderPreview();

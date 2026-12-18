@@ -13,7 +13,7 @@ Turn a folder of screenshots or artwork into a Skyrim Special Edition loading sc
 - **Any monitor shape.** 16:9, 16:10, 21:9, 32:9, 4:3 or a custom ratio.
 - **Light plugin.** The plugin is ESL-flagged by default, so it doesn't use a load order slot. Up to 1024 screens fit in one plugin.
 - **Choose the plugin's file name**, separately from the mod name.
-- **Show these instead of vanilla screens**, if you want to see mostly your own.
+- **Replaces vanilla screens.** Your screens are shown instead of the vanilla ones (on by default, can be turned off).
 - **Ready-to-install zip** for your mod manager.
 - **Single file, nothing to install.** One small `.exe` with no Python, .NET or other runtime to download.
 
@@ -48,7 +48,7 @@ To remove the screens, disable or uninstall the mod like any other.
 | Maximum size | Texture size limit: 1K, 2K (default) or 4K. |
 | Compression | BC1 makes small files. None is lossless but eight times larger. |
 | Mipmaps | Keeps images smooth on screens smaller than the texture. On by default. |
-| Show these instead of vanilla screens | Adds an always-true condition. The game prefers conditioned loading screens, so yours show up most of the time. |
+| Show these instead of vanilla screens | On by default. Adds an always-true condition. The game prefers conditioned loading screens, so yours show up most of the time. Turn it off to mix yours in with the vanilla ones. |
 | Show when loading a save from the main menu | Sets the record flag that lets a screen appear on the first load. |
 | Light plugin | ESL-flags the plugin. Turn it off if you want a regular plugin. |
 | Menu camera field of view | Change only if another mod sets `fUIMistMenu_CameraFOV_G` (the game's value is 75). |
@@ -70,7 +70,9 @@ To remove the screens, disable or uninstall the mod like any other.
 
 **The image looks too big, too small or off-centre.** Make sure the aspect ratio matches your monitor. If you use a mod that changes the loading screen camera, set the same field of view under Advanced.
 
-**I still see vanilla loading screens.** Turn on **Show these instead of vanilla screens** and build again.
+**I still see vanilla loading screens.** Check that **Show these instead of vanilla screens** is on (it is by default) and build again. Some locations have their own conditioned vanilla screens, so an occasional vanilla screen can still appear.
+
+**I want my screens mixed in with the vanilla ones.** Turn off **Show these instead of vanilla screens** and build again.
 
 **The text is in a different place than in the preview.** UI mods can move or restyle loading screen text. The preview follows the vanilla layout.
 
