@@ -169,12 +169,14 @@ func TestPlaneGeometry(t *testing.T) {
 			}
 		}
 	}
-	// in-game measurement (1920x1080, default FOV): 89.9 units either side horizontally,
-	// 50.9 vertically on an upright picture = 50.45 facing the camera
+	// in-game measurement (1920x1080, default FOV): 90.48 x 50.89 units either side of the centre
 	m := PlaneVertices(16.0/9, 16.0/9, ModeStretch, DefaultFOV, Placement{})
 	hw, hh := m[3].sub(m[0]).length()/2, m[1].sub(m[0]).length()/2
-	if math.Abs(hw-89.9)/89.9 > 0.005 || math.Abs(hh-50.9*math.Cos(cameraPitch))/50.45 > 0.005 {
-		t.Errorf("visible area %.2f x %.2f does not match the in-game measurement", hw, hh)
+	if math.Abs(hw-90.48)/90.48 > 0.004 || math.Abs(hh-50.89)/50.89 > 0.004 || hw < 90.48 || hh < 50.89 {
+		t.Errorf("visible area %.2f x %.2f should just cover the measured 90.48 x 50.89", hw, hh)
+	}
+	if screenUp[1] <= 0 {
+		t.Error("the picture's top must lean back toward +Y, away from the camera")
 	}
 	if math.Abs(cameraPitch*180/math.Pi-7.595) > 0.01 || !near(screenUp.dot(towardCamera), 0) {
 		t.Error("picture should face the camera, tilted back 7.6 degrees")

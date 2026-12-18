@@ -122,7 +122,7 @@ func BuildPlacementTest(ctx context.Context, o Options, log func(string), progre
 
 	o.ModName, o.PluginName = "LoadingScreenPlacementTest", ""
 	o.Mode, o.Format, o.MaxSize, o.Mipmaps = ModeStretch, FormatBC1, 2048, true
-	o.Prefer, o.MainMenu, o.Light = true, true, true
+	o.Prefer, o.MainMenu, o.Light = true, true, true // the test screen replaces all others
 	o.Placement.SizePct *= testScale
 	item := Item{Path: path, Caption: "Placement test. Note which frame lines up with each screen edge, " +
 		"and whether the cross is in the middle of the screen."}

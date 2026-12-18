@@ -10,7 +10,7 @@ const ASPECTS = ["16:9", "16:10", "21:9", "32:9", "4:3"];
 const DEFAULTS = {
   modName: "CustomLoadingScreens", pluginName: "", author: "",
   aspect: "", customAspect: "", mode: "fit", maxSize: 2048, format: "bc1",
-  mipmaps: true, prefer: true, mainMenu: true, light: true, zip: true, fov: 75,
+  mipmaps: true, prefer: true, mainMenu: true, light: true, fov: 75,
   sizePct: 100, shiftX: 0, shiftY: 0,
   outputDir: "", outputAuto: true, recursive: false, lastFolder: "",
 };
@@ -329,7 +329,7 @@ function buildOptions(outputDir, ratio) {
     modName: settings.modName, pluginName: settings.pluginName, outputDir, author: settings.author,
     screenRatio: ratio, mode: settings.mode, maxSize: settings.maxSize, format: settings.format,
     mipmaps: settings.mipmaps, prefer: settings.prefer, mainMenu: settings.mainMenu,
-    light: settings.light, zip: settings.zip, fov: settings.fov,
+    light: settings.light, fov: settings.fov,
     placement: { sizePct: settings.sizePct || 100, shiftX: settings.shiftX || 0, shiftY: settings.shiftY || 0 },
   };
 }
@@ -396,12 +396,10 @@ async function poll() {
     return;
   }
   const r = st.result;
-  const name = r.pluginPath.split(/[\\/]/).pop();
+  const name = r.pluginName;
   log(`Done: ${plural(r.count)} in ${name}${r.light ? " (ESL flagged)" : ""}`, "good");
-  if (r.zipPath) log(`Install with your mod manager: ${r.zipPath}`, "good");
-  else log(`Mod folder: ${r.modDir}`, "good");
-  const actions = [["Open mod folder", () => api("reveal", { path: r.modDir }).catch(fail)]];
-  if (r.zipPath) actions.push(["Show zip", () => api("reveal", { path: r.zipPath }).catch(fail)]);
+  log(`Install with your mod manager: ${r.zipPath}`, "good");
+  const actions = [["Show zip", () => api("reveal", { path: r.zipPath }).catch(fail)]];
   toast(`Built ${plural(r.count)}.`, "good", actions, 12000);
 }
 

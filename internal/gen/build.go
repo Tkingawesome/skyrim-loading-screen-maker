@@ -29,7 +29,6 @@ type Options struct {
 	Prefer      bool      `json:"prefer"`
 	MainMenu    bool      `json:"mainMenu"`
 	Light       bool      `json:"light"`
-	Zip         bool      `json:"zip"`
 	FOV         float64   `json:"fov"`
 	Placement   Placement `json:"placement"`
 }
@@ -42,9 +41,8 @@ type Item struct {
 
 // Result describes a finished build.
 type Result struct {
-	ModDir     string   `json:"modDir"`
-	PluginPath string   `json:"pluginPath"`
-	ZipPath    string   `json:"zipPath"`
+	PluginName string   `json:"pluginName"`
+	ZipPath    string   `json:"zipPath"` // the finished mod, ready for a mod manager
 	Count      int      `json:"count"`
 	Light      bool     `json:"light"`
 	Skipped    []string `json:"skipped"`
@@ -77,7 +75,8 @@ func (o *Options) Defaults() {
 	o.Placement = o.Placement.withDefaults()
 }
 
-// Build writes textures, meshes, the plugin and (optionally) a zip.
+// Build creates the mod as a single zip in OutputDir. The files are written to
+// a temporary folder first, which is removed afterwards.
 // log receives progress lines; progress receives (done, total).
 func Build(ctx context.Context, o Options, items []Item, log func(string), progress func(int, int)) (*Result, error) {
 	o.Defaults()
@@ -87,7 +86,15 @@ func Build(ctx context.Context, o Options, items []Item, log func(string), progr
 	if o.OutputDir == "" {
 		return nil, fmt.Errorf("choose an output folder")
 	}
-	modDir := filepath.Join(o.OutputDir, o.ModName)
+	if err := os.MkdirAll(o.OutputDir, 0o755); err != nil {
+		return nil, err
+	}
+	stage, err := os.MkdirTemp("", "loadscreen-build-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(stage)
+	modDir := filepath.Join(stage, o.ModName)
 	meshRel := filepath.Join("meshes", o.ModName)
 	texRel := filepath.Join("textures", o.ModName)
 	for _, d := range []string{meshRel, texRel} {
@@ -148,7 +155,7 @@ func Build(ctx context.Context, o Options, items []Item, log func(string), progr
 		return nil, fmt.Errorf("cancelled")
 	}
 
-	res := &Result{ModDir: modDir}
+	res := &Result{PluginName: o.PluginName}
 	var screens []Screen
 	var written []string
 	for i, r := range results {
@@ -175,19 +182,24 @@ func Build(ctx context.Context, o Options, items []Item, log func(string), progr
 	if err != nil {
 		return nil, err
 	}
-	res.PluginPath = filepath.Join(modDir, o.PluginName)
-	if err := os.WriteFile(res.PluginPath, esp, 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(modDir, o.PluginName), esp, 0o644); err != nil {
 		return nil, err
 	}
 	written = append(written, o.PluginName)
 	res.Count = len(screens)
 
-	if o.Zip {
-		res.ZipPath = filepath.Join(o.OutputDir, o.ModName+".zip")
-		log("Packing " + filepath.Base(res.ZipPath))
-		if err := writeZip(res.ZipPath, modDir, written); err != nil {
-			return nil, err
-		}
+	res.ZipPath = filepath.Join(o.OutputDir, o.ModName+".zip")
+	log("Packing " + filepath.Base(res.ZipPath))
+	// write next to the final name, then swap it in, so a failed build never
+	// leaves a half-written zip behind
+	tmpZip := res.ZipPath + ".partial"
+	if err := writeZip(tmpZip, modDir, written); err != nil {
+		os.Remove(tmpZip)
+		return nil, err
+	}
+	if err := os.Rename(tmpZip, res.ZipPath); err != nil {
+		os.Remove(tmpZip)
+		return nil, err
 	}
 	return res, nil
 }

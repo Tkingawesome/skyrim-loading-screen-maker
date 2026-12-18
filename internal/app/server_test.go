@@ -1,8 +1,10 @@
 package app
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
@@ -86,7 +88,7 @@ func TestScanAndBuild(t *testing.T) {
 	out := t.TempDir()
 	body := map[string]any{
 		"options": map[string]any{"modName": "Test Mod", "pluginName": "Custom Name", "outputDir": out,
-			"screenRatio": 16.0 / 9, "mode": "fit", "maxSize": 512, "format": "bc1", "mipmaps": true, "light": true, "zip": true},
+			"screenRatio": 16.0 / 9, "mode": "fit", "maxSize": 512, "format": "bc1", "mipmaps": true, "light": true},
 		"items": []map[string]string{{"path": scan.Images[1].Path, "caption": "Hello"}},
 	}
 	if code := call(t, ts, s.token, "build", body, nil); code != 200 {
@@ -95,7 +97,7 @@ func TestScanAndBuild(t *testing.T) {
 	var st struct {
 		Running bool
 		Error   string
-		Result  struct{ PluginPath, ZipPath string }
+		Result  struct{ PluginName, ZipPath string }
 	}
 	for deadline := time.Now().Add(20 * time.Second); ; {
 		call(t, ts, s.token, "status", map[string]int{"since": 0}, &st)
@@ -104,15 +106,24 @@ func TestScanAndBuild(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if st.Error != "" || filepath.Base(st.Result.PluginPath) != "Custom Name.esp" {
+	if st.Error != "" || st.Result.PluginName != "Custom Name.esp" || filepath.Base(st.Result.ZipPath) != "Test_Mod.zip" {
 		t.Fatalf("build result: %+v", st)
 	}
-	for _, p := range []string{st.Result.PluginPath, st.Result.ZipPath,
-		filepath.Join(out, "Test_Mod", "meshes", "Test_Mod", "shot_one.nif"),
-		filepath.Join(out, "Test_Mod", "textures", "Test_Mod", "shot_one.dds")} {
-		if _, err := os.Stat(p); err != nil {
-			t.Errorf("missing %s", p)
-		}
+	zr, err := zip.OpenReader(st.Result.ZipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	zr.Close()
+	want := "[textures/Test_Mod/shot_one.dds meshes/Test_Mod/shot_one.nif Custom Name.esp]"
+	if fmt.Sprint(names) != want {
+		t.Errorf("zip holds %v, want %s", names, want)
+	}
+	if entries, _ := os.ReadDir(out); len(entries) != 1 {
+		t.Errorf("output folder should hold only the zip, has %d entries", len(entries))
 	}
 
 	res, _ := http.Get(ts.URL + "/thumb?s=64&t=" + s.token + "&p=" + url.QueryEscape(scan.Images[1].Path))

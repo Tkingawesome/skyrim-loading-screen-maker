@@ -40,7 +40,7 @@ To remove the screens, disable or uninstall the mod.
 
 | Setting | What it does |
 | --- | --- |
-| Mod name | Name of the mod folder and zip. Meshes and textures go in a sub-folder with this name. |
+| Mod name | Name of the zip. Inside it, meshes and textures go in a sub-folder with this name. |
 | Plugin file name | File name of the plugin. Empty means `<mod name>.esp`. Type a name ending in `.esl` for an `.esl` file. |
 | Aspect ratio | Your monitor's shape. The image is sized to fill it correctly. |
 | Image fit | **Fit** keeps the whole image, **Fill** crops it to cover the screen, **Stretch** distorts it to the screen. |
@@ -64,13 +64,13 @@ The picture's size and position were measured in game on a 16:9 screen at the de
 
 ## What it creates
 
+A single zip in the folder you choose, ready for your mod manager:
+
 ```
-<output folder>/
-├── MyScreens.zip                   install this with your mod manager
-└── MyScreens/
-    ├── MyScreens.esp               one STAT and one LSCR record per image
-    ├── meshes/MyScreens/*.nif      a flat panel sized for your screen
-    └── textures/MyScreens/*.dds    BC1 (DXT1) or uncompressed, with mipmaps
+MyScreens.zip
+├── MyScreens.esp               one STAT and one LSCR record per image
+├── meshes/MyScreens/*.nif      a flat panel sized for your screen
+└── textures/MyScreens/*.dds    BC1 (DXT1) or uncompressed, with mipmaps
 ```
 
 ## Troubleshooting
