@@ -90,12 +90,12 @@ The picture's size and position were measured in game on a 16:9 screen at the de
 You need [Go](https://go.dev/dl/) 1.23 or newer. Dependencies are vendored, so no downloads are needed.
 
 ```sh
-./build.sh 1.0.0         # Linux or macOS: writes dist/LoadingScreenMaker.exe
+./build.sh               # Linux or macOS: writes dist/LoadingScreenMaker.exe (version from VERSION)
 ./build.sh dev           # runs the interface at http://127.0.0.1:8765 for development
 ```
 
 ```powershell
-.\build.ps1 -Version 1.0.0   # Windows
+.\build.ps1                 # Windows
 ```
 
 `go test ./...` runs the tests. The mesh test reads each generated file back using the nif.xml layout; the plugin test checks every record.

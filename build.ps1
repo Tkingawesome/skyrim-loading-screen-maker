@@ -1,5 +1,5 @@
 # Builds LoadingScreenMaker.exe on Windows. Needs Go 1.23 or newer: https://go.dev/dl/
-param([string]$Version = "0.0.0")
+param([string]$Version = (Get-Content VERSION -Raw).Trim())
 $ErrorActionPreference = "Stop"
 go test ./...
 go run ./tools/winres -version $Version

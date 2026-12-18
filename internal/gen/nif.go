@@ -7,26 +7,28 @@ import (
 )
 
 // Where the loading screen shows the picture. The default Skyrim.ini
-// [Interface] settings put the loading screen camera's look-at point at
-// X = -50 (fUIMistMenu_CameraLookAtX_G), on the +Y side (CameraY_G = 600) and
-// above the picture (CameraZ_G = 80). On screen the X axis is mirrored, so in
-// mesh space the centre of the screen is at X = +50 and screen-right is +X.
-//
-// Measured in game from 1920x1080 screenshots at the default field of view:
-//   - the visible area is 89.9 x 50.9 units either side of the centre
-//     (see viewDistance and visibleHalfSize);
-//   - an upright picture shows a slight keystone (the bottom edge farther away),
-//     which a 1.45 degree tilt of the top away from the camera removes.
-const tiltDegrees = 1.45
-
+// [Interface] settings put the loading screen camera 600 units out on the +Y
+// side and 80 units up (fUIMistMenu_CameraY_G, CameraZ_G), looking at
+// X = -50, Y = 0, Z = 0 (fUIMistMenu_CameraLookAt*). On screen the X axis is
+// mirrored, so in mesh space the centre of the screen is at X = +50 and
+// screen-right is +X. The picture faces the camera: it is tilted back by the
+// camera's downward angle, atan(80 / 600) = 7.6 degrees, which removes the
+// keystone an upright picture shows. The LSCR record uses neutral values
+// (scale 1, no rotation, no offset).
 var (
+	cameraPitch  = math.Atan2(80, 600)
 	screenCentre = Vec3{50, 0, 0}
 	screenRight  = Vec3{1, 0, 0}
-	screenUp     = Vec3{0, -math.Sin(tiltDegrees * math.Pi / 180), math.Cos(tiltDegrees * math.Pi / 180)}
-	towardCamera = Vec3{0, math.Cos(tiltDegrees * math.Pi / 180), math.Sin(tiltDegrees * math.Pi / 180)}
+	screenUp     = Vec3{0, -math.Sin(cameraPitch), math.Cos(cameraPitch)}
+	towardCamera = Vec3{0, math.Cos(cameraPitch), math.Sin(cameraPitch)}
 )
 
-const viewDistance = 88.2
+// viewDistance sets the visible area. It was measured in game from 1920x1080
+// screenshots at the default field of view: 89.9 units either side of the
+// centre horizontally and 50.9 vertically on an upright picture, which is
+// 50.45 facing the camera. 87.9 gives 89.96 x 50.6, a hair larger than the
+// screen so no black edge shows.
+const viewDistance = 87.9
 
 // DefaultFOV is the game's default fUIMistMenu_CameraFOV_G.
 const DefaultFOV = 75.0
@@ -70,8 +72,7 @@ func (p Placement) withDefaults() Placement {
 // visibleHalfSize is half the width and height of the screen, measured on the
 // picture plane. The field of view is treated as the horizontal angle of a 4:3
 // view that widens with wider screens (Hor+), so the visible height is fixed.
-// At the default 75 degrees this gives 50.75 units, matching the in-game
-// measurement (50.9 vertically, 89.9 / (16/9) = 50.6 horizontally).
+// At the default 75 degrees this gives 50.6 units (see viewDistance).
 func visibleHalfSize(screenRatio, fov float64) (float64, float64) {
 	halfH := viewDistance * math.Tan(fov*math.Pi/360) * 3 / 4
 	return halfH * screenRatio, halfH
