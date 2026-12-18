@@ -27,7 +27,7 @@ Supported images: PNG, JPG, WebP, BMP, TGA, TIFF and GIF.
 
 ## How to use
 
-1. Download the latest zip from the [Releases](https://github.com/YOUR-NAME/skyrim-loading-screen-maker/releases) page and unzip it anywhere.
+1. Download the latest zip from the [Releases](https://github.com/Tkingawesome/skyrim-loading-screen-maker/releases) page and unzip it anywhere.
 2. Run `LoadingScreenMaker.exe`.
 3. Click **Open folder** and choose the folder with your images.
 4. Untick any images you don't want. Click an image to preview it and to give it text.

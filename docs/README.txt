@@ -19,4 +19,4 @@ Your settings are kept in %LOCALAPPDATA%\SkyrimLoadingScreenMaker.
 Delete that folder to reset everything.
 
 Source code, help and updates:
-https://github.com/YOUR-NAME/skyrim-loading-screen-maker
+https://github.com/Tkingawesome/skyrim-loading-screen-maker
