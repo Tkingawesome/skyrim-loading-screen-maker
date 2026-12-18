@@ -2,8 +2,8 @@ name: Build
 
 # Every push and pull request is tested and built; the zip is attached to the run.
 # Pushes to main (and v* tags) also keep a draft GitHub release for the version in
-# the VERSION file up to date, using docs/release-notes/v<version>.md as its text.
-# Published releases are never changed.
+# the VERSION file up to date, using docs/release-notes/v<version>.md as its text,
+# and delete drafts for other versions. Published releases are never changed.
 
 on:
   push:
@@ -83,6 +83,15 @@ jobs:
           tag="v$V"
           notes="docs/release-notes/$tag.md"
           files=(SkyrimLoadingScreenMaker-*.zip SHA256SUMS.txt)
+
+          # Drafts for other versions are out of date: remove them. Draft text
+          # always comes from docs/release-notes, so nothing written there is lost.
+          for id in $(gh api "repos/$GH_REPO/releases" --paginate \
+              --jq ".[] | select(.draft and .tag_name != \"$tag\") | .id"); do
+            old=$(gh api "repos/$GH_REPO/releases/$id" --jq .tag_name)
+            gh api -X DELETE "repos/$GH_REPO/releases/$id"
+            echo "::notice::Deleted out-of-date draft release $old"
+          done
           state=$(gh release list --limit 100 --json tagName,isDraft \
             --jq ".[] | select(.tagName == \"$tag\") | if .isDraft then \"draft\" else \"published\" end" | head -n1)
           case "$state" in
