@@ -1,0 +1,84 @@
+name: Build
+
+# Every push and pull request is tested and built; the .exe is attached to the run.
+# Pushing a tag such as v1.0.0 also creates a draft GitHub release with the zip.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false # dependencies are vendored
+
+      - name: Test
+        run: |
+          go vet ./...
+          go test ./...
+
+      - name: Work out version
+        id: ver
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            v="${GITHUB_REF_NAME#v}"
+            echo "file=$v" >> "$GITHUB_OUTPUT"
+            echo "label=$v" >> "$GITHUB_OUTPUT"
+          else
+            echo "file=0.0.0" >> "$GITHUB_OUTPUT"
+            echo "label=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Icon, manifest and version info
+        run: go run ./tools/winres -version "${{ steps.ver.outputs.file }}"
+
+      - name: Build LoadingScreenMaker.exe
+        env:
+          GOOS: windows
+          GOARCH: amd64
+          CGO_ENABLED: "0"
+        run: >
+          go build -trimpath
+          -ldflags "-H windowsgui -s -w -X main.version=${{ steps.ver.outputs.label }}"
+          -o dist/LoadingScreenMaker.exe .
+
+      - name: Package
+        run: |
+          name="SkyrimLoadingScreenMaker-${{ steps.ver.outputs.label }}"
+          mkdir -p "pkg/$name"
+          cp dist/LoadingScreenMaker.exe LICENSE "pkg/$name/"
+          cp docs/README.txt "pkg/$name/README.txt"
+          (cd pkg && zip -9 -r "../$name.zip" "$name")
+          sha256sum "$name.zip" dist/LoadingScreenMaker.exe | sed 's|dist/||' > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkyrimLoadingScreenMaker-${{ steps.ver.outputs.label }}
+          path: |
+            SkyrimLoadingScreenMaker-*.zip
+            SHA256SUMS.txt
+
+      - name: Draft GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Skyrim Loading Screen Maker ${{ steps.ver.outputs.label }}
+          body_path: docs/release-notes/v${{ steps.ver.outputs.label }}.md
+          files: |
+            SkyrimLoadingScreenMaker-*.zip
+            SHA256SUMS.txt
+          fail_on_unmatched_files: true
