@@ -108,7 +108,7 @@ GitHub Actions tests the code, builds the exe and creates a draft release with t
 
 ## Credits
 
-- The size and placement of the picture panel in the loading screen use the in-game calibration from [Easy Loading Screen Generator](https://www.nexusmods.com/skyrimspecialedition/mods/36556) by Jampi0n.
+- I was inspired by [Easy Loading Screen Generator](https://www.nexusmods.com/skyrimspecialedition/mods/36556) by Jampi0n.
 - [go-webview2](https://github.com/jchv/go-webview2) by jchv for the window.
 - [winres](https://github.com/tc-hib/winres) by tc-hib for the exe resources.
 - The Go team's `golang.org/x/image` and `golang.org/x/sys`.
