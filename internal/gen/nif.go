@@ -8,19 +8,22 @@ import (
 
 // Where the loading screen shows the picture. The default Skyrim.ini
 // [Interface] settings put the loading screen camera's look-at point at
-// X = -50 (fUIMistMenu_CameraLookAtX_G). The scene is mirrored on screen, so
-// in mesh space the centre of the screen is at X = +50, screen-right is +X and
-// screen-up is +Z. The picture lies in the X-Z plane, so the LSCR record can
-// use neutral values (scale 1, no rotation, no offset).
+// X = -50 (fUIMistMenu_CameraLookAtX_G), on the +Y side (CameraY_G = 600) and
+// above the picture (CameraZ_G = 80). On screen the X axis is mirrored, so in
+// mesh space the centre of the screen is at X = +50 and screen-right is +X.
 //
-// viewDistance was measured in game: a 1920x1080 screenshot of a 16:9 test
-// picture at the default field of view showed 89.9 x 50.9 units either side of
-// the centre (see visibleHalfSize).
+// Measured in game from 1920x1080 screenshots at the default field of view:
+//   - the visible area is 89.9 x 50.9 units either side of the centre
+//     (see viewDistance and visibleHalfSize);
+//   - an upright picture shows a slight keystone (the bottom edge farther away),
+//     which a 1.45 degree tilt of the top away from the camera removes.
+const tiltDegrees = 1.45
+
 var (
 	screenCentre = Vec3{50, 0, 0}
 	screenRight  = Vec3{1, 0, 0}
-	screenUp     = Vec3{0, 0, 1}
-	towardCamera = Vec3{0, -1, 0}
+	screenUp     = Vec3{0, -math.Sin(tiltDegrees * math.Pi / 180), math.Cos(tiltDegrees * math.Pi / 180)}
+	towardCamera = Vec3{0, math.Cos(tiltDegrees * math.Pi / 180), math.Sin(tiltDegrees * math.Pi / 180)}
 )
 
 const viewDistance = 88.2
